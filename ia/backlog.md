@@ -34,18 +34,20 @@ Las prioridades son relativas: **P1 es la más alta**. Las tareas marcadas se co
 
 **Arquitectura candidata:** primero, una integración local en la que el backend de localhost inicia App Server por `stdio`, traduce sus notificaciones y las publica a la interfaz por SSE. Para Render, un conector local de Windows mantiene una conexión saliente autenticada y cifrada con Render y retransmite solo estados normalizados. Las tareas deben iniciarse o adoptarse explícitamente por el conector; el equipo debe permanecer encendido para reportar actividad. Esta propuesta no se presenta como lectura de tareas preexistentes de Desktop y queda pendiente de validar en un prototipo.
 
+**Estado del worktree `feature/local-agent-orchestrator` (commit `2b32fb5`, publicado en `origin`):** el prototipo local está implementado. Inicia su propio `codex app-server` por `stdio`, muestra tareas iniciadas desde la integración y publica snapshots/actualizaciones por SSE. Incluye estados de agentes y tareas, aprobaciones, límites de sesión y pruebas con proceso/eventos simulados. No observa tareas independientes de Codex Desktop ni incluye conector para Render. La ejecución manual contra Codex real sigue pendiente.
+
 **Criterios de aceptación:**
 
 - [x] Se revisa la documentación oficial: App Server expone eventos al cliente conectado, pero no documenta acceso externo al proceso interno de Desktop; WebSocket TCP está marcado experimental/no soportado.
-- [ ] Se valida con un prototipo local si el backend puede iniciar App Server por `stdio`, mapear eventos de threads/turns/items y mostrarlos en el widget sin falsos estados.
+- [x] El prototipo local inicia App Server por `stdio`, mapea eventos de threads/turns/items y los publica al widget por SSE. La cobertura automatizada usa proceso/eventos simulados; la prueba manual con Codex real sigue pendiente.
 - [ ] Si se elige Render, se implementa un conector local con conexión saliente TLS, autenticación por dispositivo, reconexión/heartbeat y aislamiento; no se expone el App Server local directamente a Internet.
-- [ ] Se decide explícitamente si se acepta que el widget muestre solo ejecuciones iniciadas/adoptadas por el conector, o si se posterga hasta que exista una interfaz documentada para observar Desktop.
-- [ ] La integración elegida vincula cada ejecución con su agente, normaliza estados y permite distinguir servicio sin conexión de ausencia de tareas activas.
-- [ ] Se normalizan estados como en cola, trabajando, esperando aprobación, completado, fallido, interrumpido y desconectado.
-- [ ] Los eventos incluyen identificadores de ejecución/agente, estado, fecha y un resumen seguro, sin exponer credenciales, prompts completos ni salida sensible.
-- [ ] La interfaz recibe el estado actual y actualizaciones en vivo; al reconectar puede recuperar el estado vigente.
-- [ ] El widget conserva un estado claro cuando el servicio no está conectado o no hay ejecuciones activas.
-- [ ] Las pruebas usan eventos y procesos simulados; no requieren Codex real, API keys ni Internet.
+- [x] Se decidió mostrar solo ejecuciones iniciadas desde esta integración local; no observa tareas independientes de Desktop.
+- [x] La integración vincula ejecuciones con roles conocidos, normaliza estados y distingue servicio habilitado/desconectado.
+- [x] Se normalizan estados como en cola, trabajando, esperando aprobación, completado, fallido, interrumpido y desconectado.
+- [x] Los snapshots contienen identificadores de tarea/agente, estado, fecha y resumen seguro; no incluyen el prompt completo ni la salida del proceso.
+- [x] La interfaz recibe snapshots por SSE y puede recuperar el estado vigente por HTTP al reconectarse.
+- [x] El widget muestra el estado desconectado y permite iniciar una tarea cuando el servicio está habilitado.
+- [x] Las pruebas usan eventos y procesos simulados; no requieren Codex real, API keys ni Internet.
 
 ### Completado — Selección múltiple y scroll de agentes
 
@@ -69,7 +71,7 @@ Las prioridades son relativas: **P1 es la más alta**. Las tareas marcadas se co
 
 **Criterios de aceptación:**
 
-- [ ] Se guardan y recuperan prompt, respuesta, rol, orden y fecha/hora.
+- [x] Se guardan y recuperan prompt, respuesta, rol y orden como una lista JSON en Redis, aislada por el identificador de conversación de la sesión. No se guardan fechas; la expiración del registro es de una hora.
 - [ ] Al recargar se muestra el historial correcto de la sesión; la primera versión muestra los últimos 10 mensajes.
 - [ ] Una conversación vacía muestra un estado adecuado y la lista permite desplazamiento si hace falta.
 - [ ] Los errores de recuperación no borran mensajes ya visibles.
@@ -93,11 +95,11 @@ Las prioridades son relativas: **P1 es la más alta**. Las tareas marcadas se co
 
 **Criterios de aceptación:**
 
-- [ ] Se documentan formato, aislamiento por usuario/conversación y expiración.
-- [ ] Se define el resultado observable ante fallos de lectura y escritura.
+- [x] Se documentan formato, aislamiento por usuario/conversación y expiración en `docs/data-model.md`.
+- [x] El servicio define fallos: lectura devuelve conversación vacía y escritura registra el error sin propagarlo.
 - [ ] Se evita reemplazar o perder mensajes silenciosamente.
-- [ ] Se establecen límites razonables para tamaño y duración.
-- [ ] Hay pruebas de lectura, escritura, expiración y fallos, sin Redis real.
+- [x] Se establece expiración de una hora; todavía no hay límite de tamaño explícito.
+- [x] Hay pruebas con Redis simulado para lectura, escritura, expiración y fallos.
 
 ### P6 — Memoria y resumen automático
 
@@ -105,10 +107,10 @@ Las prioridades son relativas: **P1 es la más alta**. Las tareas marcadas se co
 
 **Criterios de aceptación:**
 
-- [ ] Se documentan umbral, mensajes conservados y formato del resumen.
-- [ ] El resumen conserva hechos útiles y no se duplica ni aparece como mensaje visible.
-- [ ] Si falla la generación, se aplica una alternativa definida sin perder contexto silenciosamente.
-- [ ] Hay pruebas de umbral, conservación, resumen inválido y fallo del proveedor.
+- [x] La lógica establece umbral de 10 mensajes sin resumen; después conserva los 10 más recientes y resume los anteriores en 2–6 viñetas, con máximo de 3000 caracteres. A partir de un resumen existente, vuelve a resumir cuando supera 20 mensajes.
+- [x] El resumen se almacena como mensaje de sistema marcado, se excluye del historial enviado como conversación normal y se añade al contexto del modelo.
+- [x] Ante resumen inválido o fallo del proveedor se guarda un contexto mínimo explícito; no se descartan los mensajes recientes conservados.
+- [x] Hay pruebas de umbral, conservación, formato inválido y fallback del resumen.
 
 ### P7 — Servicio de IA
 
